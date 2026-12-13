@@ -160,6 +160,20 @@ result = LLMResponse.model_validate(response.json())        # receive: JSON -> v
 `model_dump` takes data out toward the API, and `model_validate` brings API data in safely.
 
 ```
+**Sending to an API with HTTPX**
+```python
+response = await client.post(url, json=req.model_dump())
+```
+- `json=` expects a **dict**. HTTPX converts it to JSON itself.
+- If you pass `model_dump_json()` (already a string) to `json=`, HTTPX encodes it a second time and sends a quoted string instead of a JSON object, so the API would reject it.
+- If you already have a JSON string, send it with `content=` and set the header yourself:
+```python
+response = await client.post(
+    url,
+    content=req.model_dump_json(),
+    headers={"Content-Type": "application/json"},
+)
+```
 
 ### 9. Nested models
 Models can contain other models. This is how API responses are usually shaped.
@@ -235,6 +249,8 @@ week-01-python-async/
 - No default = required; default = optional; `X | None = None` = nullable optional.
 - `Field(default=, ge=, le=, gt=, min_length=)` adds rules per field.
 - `model_dump()` / `model_validate()` convert between models and dicts or JSON.
+- `json.dumps` → string, `json.dump` → file. Pydantic: `model_dump()` → dict, `model_dump_json()` → JSON string, `model_validate()` → back to a validated model.
+- HTTPX: `json=` takes a dict (`model_dump()`); for a JSON string use `content=` with a `Content-Type: application/json` header.
 
 ---
 
