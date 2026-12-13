@@ -107,18 +107,58 @@ class LLMRequest(BaseModel):
             raise ValueError("prompt cannot be blank")
         return v
 ```
-
 ### 8. Converting to and from dict / JSON
-Needed constantly when talking to APIs.
+
+**Python's built-in `json` module** (the `s` means *string*):
+
+| Function | Direction |
+|----------|-----------|
+| `json.dumps(obj)` | dict → JSON **string** |
+| `json.dump(obj, file)` | dict → JSON **file** |
+| `json.loads(text)` | JSON string → dict |
+| `json.load(file)` | JSON file → dict |
+
+**Pydantic methods** (inherited from `BaseModel`, no extra import needed):
+
+| Method | Direction | Result |
+|--------|-----------|--------|
+| `req.model_dump()` | model → dict | Python `dict` (not JSON) |
+| `req.model_dump_json()` | model → JSON string | `str` |
+| `Model.model_validate(d)` | dict → model | validated object |
+| `Model.model_validate_json(s)` | JSON string → model | validated object |
 
 ```python
 req = LLMRequest(prompt="Hi")
 
-req.model_dump()        # {'prompt': 'Hi', 'temperature': 0.7, 'max_tokens': 256}
-req.model_dump_json()   # JSON string
+d = req.model_dump()          # {'prompt': 'Hi', 'temperature': 0.7, 'max_tokens': 256}
+j = req.model_dump_json()     # '{"prompt":"Hi","temperature":0.7,"max_tokens":256}'
 
-LLMRequest.model_validate({"prompt": "Hi", "temperature": 1.0})   # dict -> model
-LLMRequest.model_validate_json('{"prompt": "Hi"}')                # JSON string -> model
+LLMRequest.model_validate(d)                                   # dict -> model
+LLMRequest.model_validate_json('{"prompt": "Hi"}')             # JSON string -> model
+LLMRequest.model_validate({"prompt": ""})                      # ValidationError
+```
+
+**Key points**
+- `model_dump()` gives a **dict**, not JSON. In Pydantic, "dump" means "extract the data out of the object".
+- Pydantic has **no method that writes to a file**. Write the JSON string yourself:
+
+```python
+from pathlib import Path
+
+Path("request.json").write_text(req.model_dump_json(indent=2))        # save
+req = LLMRequest.model_validate_json(Path("request.json").read_text())  # load
+```
+
+- Instance methods are called on an object (`req.model_dump()`); class methods are called on the class (`LLMRequest.model_validate(...)`).
+
+**Where it's used in the LLM client**
+```python
+req = LLMRequest(prompt="Explain async in one line")        # validated request
+response = await client.post(url, json=req.model_dump())    # send: model -> dict -> JSON body
+result = LLMResponse.model_validate(response.json())        # receive: JSON -> validated model
+```
+`model_dump` takes data out toward the API, and `model_validate` brings API data in safely.
+
 ```
 
 ### 9. Nested models
